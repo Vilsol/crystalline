@@ -24,6 +24,7 @@ const pending = (name) => new Proxy({}, {
   }
 });
 
+export let bindings = pending('bindings');
 export let generic = pending('generic');
 export let marshal = pending('marshal');
 export let sample = pending('sample');
@@ -38,6 +39,10 @@ export const initializeCrystalline = () => {
     throw new Error('crystalline: Go could not reach what it imported: ' + failedImports.join('; '));
   }
 
+  bindings = {
+    EchoSample: wrap('bindings.EchoSample', globalThis['go']['app']['bindings']['EchoSample']),
+    SameSample: wrap('bindings.SameSample', globalThis['go']['app']['bindings']['SameSample'])
+  };
   generic = {
     Numbers: wrap('generic.Numbers', globalThis['go']['app']['generic']['Numbers']),
     Strings: wrap('generic.Strings', globalThis['go']['app']['generic']['Strings'])
@@ -108,5 +113,5 @@ export const boot = async (wasm) => {
 
   initializeCrystalline();
 
-  return { generic, marshal, sample };
+  return { bindings, generic, marshal, sample };
 };

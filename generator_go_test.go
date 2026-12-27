@@ -187,6 +187,10 @@ func TestGeneratedBindingsWork(t *testing.T) {
 		"SuppliedLevel=7",
 		"SuppliedSeen=a,b",
 		"SuppliedMissing=threw",
+		"InterfaceIdentity=true",
+		"ReleasedInterface=threw",
+		"DecoratedWrapper=9",
+		"MappedInterface=literal",
 		"PairString=a",
 		"PairSwapped=b",
 		"PairNumber=2",
@@ -826,6 +830,28 @@ func main() {
 			missingMethod = e.message.includes("the object has no Level method") ? "threw" : "wrong:" + e.message;
 		}
 		out.push("SuppliedMissing=" + missingMethod);
+
+		// The same wrapper reaches Go through two different converters.
+		const sameSample = globalThis.go.app.bindings.SameSample;
+		const wrapped = s.FooBar();
+		out.push("InterfaceIdentity=" + await sameSample(wrapped, wrapped));
+
+		// A wrapper can also carry methods supplied by JavaScript alone.
+		wrapped.Record = () => {};
+		wrapped.Level = () => 9;
+		out.push("DecoratedWrapper=" + await s.Replay(wrapped, []));
+
+		wrapped.release();
+		try {
+			await sameSample(wrapped, f);
+			out.push("ReleasedInterface=accepted");
+		} catch (e) {
+			out.push("ReleasedInterface=" + (e.message.includes("released") ? "threw" : e.message));
+		}
+
+		// An explicit mapping chooses the implementation for a plain object.
+		const echoed = await globalThis.go.app.bindings.EchoSample({ Label: "literal" });
+		out.push("MappedInterface=" + echoed.Label);
 
 		// Distinct instantiations of one generic type, actually called.
 		out.push("PairString=" + g.Strings().First);

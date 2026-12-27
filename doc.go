@@ -238,6 +238,19 @@
 // returned a promise, and it converts back. That makes the whole call a
 // promise, as a callback does.
 //
+// When the object is a live wrapper and the Go pointer behind it implements
+// the interface, Go receives that pointer. A type assertion then sees the
+// original concrete type. A released wrapper is refused.
+//
+// For plain data, declare a mapping on the interface itself. Its decoder
+// chooses the concrete type, for example by reading a Kind field:
+//
+//	func EncodeShape(Shape) ShapeData
+//	func DecodeShape(ShapeData) (Shape, error)
+//
+//	r.Type((*Shape)(nil), bind.MarshalledBy(EncodeShape, DecodeShape))
+//	r.Type(ShapeData{}, bind.Plain())
+//
 // A method returning more than one value is refused, since a JavaScript
 // function returns one. This is deliberately the narrow form: it is not a way
 // to bind arbitrary browser APIs from Go, which is a second generator's worth

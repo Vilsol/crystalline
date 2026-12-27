@@ -37,6 +37,10 @@ func Exports(r bind.Registry) {
 	r.Func(sample.Advance)
 	r.Func(sample.Replay)
 	r.Func(sample.UseLogger)
+	r.Func(SameSample)
+	r.Type((*MappedSample)(nil), bind.MarshalledBy(SampleToData, SampleFromData))
+	r.Type(SampleData{}, bind.Plain())
+	r.Func(EchoSample)
 
 	// Two instantiations of one generic type, so that the marshallers they
 	// generate are compiled and run rather than only matched as text.
@@ -59,3 +63,28 @@ func Exports(r bind.Registry) {
 	// A map whose key names a package but whose element does not.
 	r.Value("Titles", map[sample.Kind]string{1: "one"})
 }
+
+type HasOne interface {
+	One() string
+}
+
+// SameSample checks the concrete pointer behind the interface. Calling One
+// would give the same answer through a JavaScript adapter.
+func SameSample(got HasOne, want *sample.FnSample) bool {
+	return got == want
+}
+
+// MappedSample has the same contract but takes plain data from JavaScript.
+type MappedSample HasOne
+
+type SampleData struct{ Label string }
+
+func SampleToData(v MappedSample) SampleData {
+	return SampleData{Label: v.One()}
+}
+
+func SampleFromData(d SampleData) (MappedSample, error) {
+	return &sample.FnSample{FirstValue: d.Label}, nil
+}
+
+func EchoSample(v MappedSample) MappedSample { return v }

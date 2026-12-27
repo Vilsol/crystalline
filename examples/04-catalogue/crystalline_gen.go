@@ -1366,6 +1366,17 @@ func crystallineToCatalogueNotifier(value js.Value) (catalogue.Notifier, error) 
 		return nil, errors.New("catalogue.Notifier: the object has no Notify method")
 	}
 
+	if handle, ok := crystallineHandleOf(value); ok {
+		resolved, found := crystallineResolve(handle)
+		if !found {
+			return nil, errors.New("catalogue.Notifier: the value behind this handle has been released")
+		}
+
+		if typed, ok := resolved.(catalogue.Notifier); ok {
+			return typed, nil
+		}
+	}
+
 	return crystallineJSNotifier{value: value}, nil
 }
 

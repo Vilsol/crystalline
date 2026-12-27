@@ -619,21 +619,21 @@ func (e *emitter) emitPointerConverter(name string, goType string, typed *types.
 // Each method is what a callback parameter already is, so the machinery is the
 // same one method at a time: arguments convert out, the result is awaited in
 // case JavaScript returned a promise, and it converts back.
-// adapterMode is the one difference between an object JavaScript hands in and
-// one Go reaches out for: whether a result is awaited.
+// adapterMode distinguishes a supplied parameter, which can be a Go wrapper
+// handed back, from an import, which always calls out to JavaScript.
 //
 // A supplied parameter makes its whole call a promise, so awaiting is free
 // there. An import has no promise above it, so awaiting blocks a goroutine
 // inside whatever synchronous call is running.
 type adapterMode struct {
 	prefix   string
-	awaitAll bool
+	supplied bool
 	promised map[string]bool
 	called   map[string]string
 }
 
 func suppliedMode() adapterMode {
-	return adapterMode{prefix: "crystallineJS", awaitAll: true}
+	return adapterMode{prefix: "crystallineJS", supplied: true}
 }
 
 func importMode(promised []string, called map[string]string) adapterMode {
@@ -752,7 +752,7 @@ func (e *emitter) emitSuppliedConverter(name string, named *types.Named, declare
 		call += ")"
 
 		invocation := "crystallineAwait(" + call + ")"
-		if !mode.awaitAll && !mode.promised[method.Name()] {
+		if !mode.supplied && !mode.promised[method.Name()] {
 			invocation = "crystallineDirect(" + call + ", " +
 				strconv.Quote(memberIdentity(named, method.Name())) + ")"
 		}
@@ -787,6 +787,17 @@ func (e *emitter) emitSuppliedConverter(name string, named *types.Named, declare
 		out.WriteString("\tif value.Get(" + strconv.Quote(method) + ").Type() != js.TypeFunction {\n")
 		out.WriteString("\t\treturn nil, errors.New(" +
 			strconv.Quote(typeIdentity(named)+": the object has no "+method+" method") + ")\n\t}\n\n")
+	}
+
+	// Keep the method checks above: a wrapper may deliberately omit a method.
+	// If only the JavaScript object implements the interface, it still needs
+	// the adapter. Otherwise Go should get back the pointer it handed out.
+	if mode.supplied {
+		out.WriteString("\tif handle, ok := crystallineHandleOf(value); ok {\n")
+		out.WriteString("\t\tresolved, found := crystallineResolve(handle)\n")
+		out.WriteString("\t\tif !found {\n\t\t\treturn nil, errors.New(" +
+			strconv.Quote(typeIdentity(named)+": the value behind this handle has been released") + ")\n\t\t}\n\n")
+		out.WriteString("\t\tif typed, ok := resolved.(" + goType + "); ok {\n\t\t\treturn typed, nil\n\t\t}\n\t}\n\n")
 	}
 
 	out.WriteString("\treturn " + adapter + "{value: value}, nil\n}\n\n")
