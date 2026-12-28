@@ -541,6 +541,9 @@ func crystallineCached(entry *crystallineEntry, field int, key any, build func()
 // a JavaScript closure over the handle rather than a bridge slot of its own.
 var crystallineShaper js.Value
 
+// Set only in modules that take a JavaScript object as an interface.
+var crystallineOriginals js.Value
+
 // crystallineReleaser is the release every wrapper shares, and the finalizer's
 // callback: both are handed the handle.
 var crystallineReleaser js.Func
@@ -561,7 +564,7 @@ func crystallineShape[T any](
 	call func(v *T, method int, args []js.Value) any,
 ) js.Value {
 	if crystallineShaper.IsUndefined() {
-		crystallineShaper = js.Global().Call("eval", `(key, fields, get, set, methods, call, release, registry) => {
+		crystallineShaper = js.Global().Call("eval", `(key, fields, get, set, methods, call, release, registry, originals) => {
 			const descriptors = {};
 			fields.forEach((name, i) => {
 				descriptors[name] = {
@@ -576,9 +579,12 @@ func crystallineShape[T any](
 			const disposable = typeof Symbol.dispose !== "undefined";
 			return (handle) => {
 				const out = Object.defineProperties({}, descriptors);
+				const bound = originals && Object.create(null);
 				methods.forEach((name, m) => {
 					out[name] = (...args) => call(handle, m, ...args);
+					if (bound) bound[name] = out[name];
 				});
+				if (bound) originals.set(out, bound);
 				Object.defineProperty(out, key, { value: handle, enumerable: false });
 				// Explicit disposal, so a caller that knows when it is done
 				// need not wait for the collector.
@@ -672,7 +678,7 @@ func crystallineShape[T any](
 	}
 
 	return crystallineShaper.Invoke(crystallineHandleKey, names(fields), crystallineWrap(getter), crystallineWrap(setter),
-		names(methods), crystallineWrap(caller), crystallineReleaser, crystallineFinalizer)
+		names(methods), crystallineWrap(caller), crystallineReleaser, crystallineFinalizer, crystallineOriginals)
 }
 
 // crystallineHandleOf recovers the handle a wrapper carries, if any.

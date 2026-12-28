@@ -619,21 +619,21 @@ func (e *emitter) emitPointerConverter(name string, goType string, typed *types.
 // Each method is what a callback parameter already is, so the machinery is the
 // same one method at a time: arguments convert out, the result is awaited in
 // case JavaScript returned a promise, and it converts back.
-// adapterMode is the one difference between an object JavaScript hands in and
-// one Go reaches out for: whether a result is awaited.
+// adapterMode distinguishes a supplied parameter, which can be a Go wrapper
+// handed back, from an import, which always calls out to JavaScript.
 //
 // A supplied parameter makes its whole call a promise, so awaiting is free
 // there. An import has no promise above it, so awaiting blocks a goroutine
 // inside whatever synchronous call is running.
 type adapterMode struct {
 	prefix   string
-	awaitAll bool
+	supplied bool
 	promised map[string]bool
 	called   map[string]string
 }
 
 func suppliedMode() adapterMode {
-	return adapterMode{prefix: "crystallineJS", awaitAll: true}
+	return adapterMode{prefix: "crystallineJS", supplied: true}
 }
 
 func importMode(promised []string, called map[string]string) adapterMode {
@@ -752,7 +752,7 @@ func (e *emitter) emitSuppliedConverter(name string, named *types.Named, declare
 		call += ")"
 
 		invocation := "crystallineAwait(" + call + ")"
-		if !mode.awaitAll && !mode.promised[method.Name()] {
+		if !mode.supplied && !mode.promised[method.Name()] {
 			invocation = "crystallineDirect(" + call + ", " +
 				strconv.Quote(memberIdentity(named, method.Name())) + ")"
 		}
@@ -783,10 +783,21 @@ func (e *emitter) emitSuppliedConverter(name string, named *types.Named, declare
 	out.WriteString("\tif value.Type() != js.TypeObject {\n\t\treturn nil, errors.New(" +
 		strconv.Quote(typeIdentity(named)+": expected an object") + ")\n\t}\n\n")
 
-	for _, method := range required {
-		out.WriteString("\tif value.Get(" + strconv.Quote(method) + ").Type() != js.TypeFunction {\n")
-		out.WriteString("\t\treturn nil, errors.New(" +
-			strconv.Quote(typeIdentity(named)+": the object has no "+method+" method") + ")\n\t}\n\n")
+	if mode.supplied {
+		e.hasSupplied = true
+
+		out.WriteString("\tresolved, err := crystallineSupplied(value, " + strconv.Quote(typeIdentity(named)))
+		for _, method := range required {
+			out.WriteString(", " + strconv.Quote(method))
+		}
+		out.WriteString(")\n\tif err != nil {\n\t\treturn nil, err\n\t}\n\n")
+		out.WriteString("\tif typed, ok := resolved.(" + goType + "); ok {\n\t\treturn typed, nil\n\t}\n\n")
+	} else {
+		for _, method := range required {
+			out.WriteString("\tif value.Get(" + strconv.Quote(method) + ").Type() != js.TypeFunction {\n")
+			out.WriteString("\t\treturn nil, errors.New(" +
+				strconv.Quote(typeIdentity(named)+": the object has no "+method+" method") + ")\n\t}\n\n")
+		}
 	}
 
 	out.WriteString("\treturn " + adapter + "{value: value}, nil\n}\n\n")

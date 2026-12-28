@@ -111,7 +111,19 @@ func (e *emitter) namedToJSExpr(expr string, t types.Type) (string, error) {
 		if mapped.declaredByManifest() {
 			call := qualified(e.qualifier(mapped.to.Pkg()), mapped.to.Name()) + "(" + expr + ")"
 
-			return e.toJS(call, mapped.intermediate, false)
+			// A mapped key needs its concrete string or number type.
+			if _, basic := mapped.intermediate.Underlying().(*types.Basic); basic {
+				return e.toJS(call, mapped.intermediate, false)
+			}
+
+			// Structs and arrays need an address. Other conversions may read
+			// the result more than once, even without a JSON fallback.
+			converted, err := e.toJS("crystallineMapped", mapped.intermediate, false)
+			if err != nil {
+				return "", err
+			}
+
+			return "func() any {\n\t\tcrystallineMapped := " + call + "\n\n\t\treturn " + converted + "\n\t}()", nil
 		}
 
 		return fmt.Sprintf(mapped.toJS, expr), nil

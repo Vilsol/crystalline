@@ -20,6 +20,23 @@ export type Result<T> = (
   /** Returns the value, or the fallback if the call failed. */
   unwrapOr(fallback: T): T;
 };
+export declare namespace bindings {
+  interface HasOne {
+    One(): string;
+  }
+  interface SampleData {
+    readonly Label: string;
+  }
+  interface SampleMethods {
+    One(): string;
+    Two(): number;
+  }
+  function EchoRGB(v: Array<string> | undefined): (Array<string> | undefined);
+  function EchoSample(v: bindings.SampleData): Promise<bindings.SampleData>;
+  function EchoSchedule(s: Record<string, Date> | undefined): (Record<string, Date> | undefined);
+  function ReadSample(got: bindings.HasOne): Promise<string>;
+  function SameSample(got: bindings.SampleMethods, want: sample.FnSample | undefined): Promise<boolean>;
+}
 export declare namespace generic {
   interface PairOfInt {
     First: number;
@@ -211,5 +228,5 @@ export declare namespace sample {
   function Total(nums: Array<number> | undefined): number;
   function TreeData(): sample.TreePlain;
 }
-export function boot(wasm: string | URL | BufferSource): Promise<{ generic: typeof generic; marshal: typeof marshal; sample: typeof sample }>;
+export function boot(wasm: string | URL | BufferSource): Promise<{ bindings: typeof bindings; generic: typeof generic; marshal: typeof marshal; sample: typeof sample }>;
 export const initializeCrystalline: () => void;

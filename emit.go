@@ -385,6 +385,9 @@ type emitter struct {
 	plainResult bool
 	plain       bool
 
+	// Only a supplied interface needs to remember a wrapper's original methods.
+	hasSupplied bool
+
 	converters map[string]string
 }
 
@@ -553,6 +556,10 @@ func (e *emitter) emitBindings(declarations Declarations) (string, error) {
 
 	body.WriteString("func init() {\n")
 
+	if e.hasSupplied {
+		body.WriteString("\tcrystallineOriginals = js.Global().Get(\"WeakMap\").New()\n\n")
+	}
+
 	// Imports are filled before anything is published, so a binding that calls
 	// out through one finds it already there.
 	if imports.Len() > 0 {
@@ -570,6 +577,9 @@ func (e *emitter) emitBindings(declarations Declarations) (string, error) {
 	body.WriteString("}\n\n")
 	body.WriteString(e.emitRegistry(values.String()))
 	body.WriteString(prelude)
+	if e.hasSupplied {
+		body.WriteString(suppliedPrelude)
+	}
 	body.WriteString(wrappers.String())
 	body.WriteString(helpers.String())
 

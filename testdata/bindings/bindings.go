@@ -2,6 +2,8 @@
 package bindings
 
 import (
+	"time"
+
 	"github.com/Vilsol/crystalline/bind"
 	"github.com/Vilsol/crystalline/testdata/generic"
 	"github.com/Vilsol/crystalline/testdata/marshal"
@@ -37,6 +39,15 @@ func Exports(r bind.Registry) {
 	r.Func(sample.Advance)
 	r.Func(sample.Replay)
 	r.Func(sample.UseLogger)
+	r.Func(SameSample)
+	r.Func(ReadSample)
+	r.Type((*MappedSample)(nil), bind.MarshalledBy(SampleToData, SampleFromData))
+	r.Type(SampleData{}, bind.Plain())
+	r.Func(EchoSample)
+	r.Type(RGB{}, bind.MarshalledBy(RGBToParts, RGBFromParts))
+	r.Func(EchoRGB)
+	r.Type(Schedule{}, bind.MarshalledBy(ScheduleToDates, ScheduleFromDates))
+	r.Func(EchoSchedule)
 
 	// Two instantiations of one generic type, so that the marshallers they
 	// generate are compiled and run rather than only matched as text.
@@ -59,3 +70,57 @@ func Exports(r bind.Registry) {
 	// A map whose key names a package but whose element does not.
 	r.Value("Titles", map[sample.Kind]string{1: "one"})
 }
+
+type HasOne interface {
+	One() string
+}
+
+type SampleMethods interface {
+	HasOne
+	Two() int
+}
+
+// SameSample checks the concrete pointer behind the interface. Calling One
+// would give the same answer through a JavaScript adapter.
+func SameSample(got SampleMethods, want *sample.FnSample) bool {
+	return got == want
+}
+
+func ReadSample(got HasOne) string { return got.One() }
+
+// MappedSample has the same contract but takes plain data from JavaScript.
+type MappedSample HasOne
+
+type SampleData struct{ Label string }
+
+func SampleToData(v MappedSample) SampleData {
+	return SampleData{Label: v.One()}
+}
+
+func SampleFromData(d SampleData) (MappedSample, error) {
+	return &sample.FnSample{FirstValue: d.Label}, nil
+}
+
+func EchoSample(v MappedSample) MappedSample { return v }
+
+type RGB [3]string
+
+func RGBToParts(v RGB) [3]string { return v }
+
+func RGBFromParts(parts [3]string) (RGB, error) { return parts, nil }
+
+func EchoRGB(v RGB) RGB { return v }
+
+type Schedule map[string]time.Time
+
+// The Date keeps this map on the direct conversion path. Each call leaves
+// its mark so that checking for nil and then iterating cannot encode twice.
+func ScheduleToDates(s Schedule) map[string]time.Time {
+	s["start"] = s["start"].Add(time.Millisecond)
+
+	return s
+}
+
+func ScheduleFromDates(d map[string]time.Time) (Schedule, error) { return d, nil }
+
+func EchoSchedule(s Schedule) Schedule { return s }
