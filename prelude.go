@@ -497,6 +497,9 @@ func crystallineCached(entry *crystallineEntry, field int, key any, build func()
 // a JavaScript closure over the handle rather than a bridge slot of its own.
 var crystallineShaper js.Value
 
+// Set only in modules that take a JavaScript object as an interface.
+var crystallineOriginals js.Value
+
 // crystallineReleaser is the release every wrapper shares, and the finalizer's
 // callback: both are handed the handle.
 var crystallineReleaser js.Func
@@ -517,7 +520,7 @@ func crystallineShape[T any](
 	call func(v *T, method int, args []js.Value) any,
 ) js.Value {
 	if crystallineShaper.IsUndefined() {
-		crystallineShaper = js.Global().Call("eval", ` + "`" + `(key, fields, get, set, methods, call, release, registry) => {
+		crystallineShaper = js.Global().Call("eval", ` + "`" + `(key, fields, get, set, methods, call, release, registry, originals) => {
 			const descriptors = {};
 			fields.forEach((name, i) => {
 				descriptors[name] = {
@@ -532,9 +535,12 @@ func crystallineShape[T any](
 			const disposable = typeof Symbol.dispose !== "undefined";
 			return (handle) => {
 				const out = Object.defineProperties({}, descriptors);
+				const bound = originals && Object.create(null);
 				methods.forEach((name, m) => {
 					out[name] = (...args) => call(handle, m, ...args);
+					if (bound) bound[name] = out[name];
 				});
+				if (bound) originals.set(out, bound);
 				Object.defineProperty(out, key, { value: handle, enumerable: false });
 				// Explicit disposal, so a caller that knows when it is done
 				// need not wait for the collector.
@@ -628,7 +634,7 @@ func crystallineShape[T any](
 	}
 
 	return crystallineShaper.Invoke(crystallineHandleKey, names(fields), crystallineWrap(getter), crystallineWrap(setter),
-		names(methods), crystallineWrap(caller), crystallineReleaser, crystallineFinalizer)
+		names(methods), crystallineWrap(caller), crystallineReleaser, crystallineFinalizer, crystallineOriginals)
 }
 
 // crystallineHandleOf recovers the handle a wrapper carries, if any.
@@ -959,6 +965,41 @@ func crystallineError(err error) any {
 	}
 
 	return js.Global().Get("Error").New(err.Error())
+}
+
+`
+
+const suppliedPrelude = `// crystallineSupplied recovers a Go value only from this module's own wrapper
+// with all the required methods intact. The WeakMap is keyed by the wrapper,
+// since two modules can hand out the same handle and a proxy can forward it.
+func crystallineSupplied(value js.Value, subject string, methods ...string) (any, error) {
+	originals := crystallineOriginals.Call("get", value)
+	unchanged := !originals.IsUndefined()
+
+	for _, name := range methods {
+		method := value.Get(name)
+		if method.Type() != js.TypeFunction {
+			return nil, errors.New(subject + ": the object has no " + name + " method")
+		}
+
+		unchanged = unchanged && method.Equal(originals.Get(name))
+	}
+
+	if originals.IsUndefined() {
+		return nil, nil
+	}
+
+	// Even an overridden method cannot make a released wrapper live again.
+	resolved, found := crystallineResolve(value.Get(crystallineHandleKey).Int())
+	if !found {
+		return nil, errors.New(subject + ": the value behind this handle has been released")
+	}
+
+	if !unchanged {
+		return nil, nil
+	}
+
+	return resolved, nil
 }
 
 `

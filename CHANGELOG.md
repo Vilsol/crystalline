@@ -5,6 +5,17 @@ All notable changes to this project are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Fixed
+
+- Passing a wrapper back to its own module through an interface preserves the
+  original Go pointer when it implements the interface and all required methods
+  are unchanged. JavaScript overrides, proxies and wrappers from other modules
+  still use their own methods. A released local wrapper is rejected.
+- `bind.MarshalledBy` encodes a result once, even when conversion reads it
+  more than once. Mappings to structs and arrays now compile.
+
 ## [0.2.0] - 2026-09-28
 
 ### Added

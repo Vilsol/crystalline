@@ -783,21 +783,21 @@ func (e *emitter) emitSuppliedConverter(name string, named *types.Named, declare
 	out.WriteString("\tif value.Type() != js.TypeObject {\n\t\treturn nil, errors.New(" +
 		strconv.Quote(typeIdentity(named)+": expected an object") + ")\n\t}\n\n")
 
-	for _, method := range required {
-		out.WriteString("\tif value.Get(" + strconv.Quote(method) + ").Type() != js.TypeFunction {\n")
-		out.WriteString("\t\treturn nil, errors.New(" +
-			strconv.Quote(typeIdentity(named)+": the object has no "+method+" method") + ")\n\t}\n\n")
-	}
-
-	// Keep the method checks above: a wrapper may deliberately omit a method.
-	// If only the JavaScript object implements the interface, it still needs
-	// the adapter. Otherwise Go should get back the pointer it handed out.
 	if mode.supplied {
-		out.WriteString("\tif handle, ok := crystallineHandleOf(value); ok {\n")
-		out.WriteString("\t\tresolved, found := crystallineResolve(handle)\n")
-		out.WriteString("\t\tif !found {\n\t\t\treturn nil, errors.New(" +
-			strconv.Quote(typeIdentity(named)+": the value behind this handle has been released") + ")\n\t\t}\n\n")
-		out.WriteString("\t\tif typed, ok := resolved.(" + goType + "); ok {\n\t\t\treturn typed, nil\n\t\t}\n\t}\n\n")
+		e.hasSupplied = true
+
+		out.WriteString("\tresolved, err := crystallineSupplied(value, " + strconv.Quote(typeIdentity(named)))
+		for _, method := range required {
+			out.WriteString(", " + strconv.Quote(method))
+		}
+		out.WriteString(")\n\tif err != nil {\n\t\treturn nil, err\n\t}\n\n")
+		out.WriteString("\tif typed, ok := resolved.(" + goType + "); ok {\n\t\treturn typed, nil\n\t}\n\n")
+	} else {
+		for _, method := range required {
+			out.WriteString("\tif value.Get(" + strconv.Quote(method) + ").Type() != js.TypeFunction {\n")
+			out.WriteString("\t\treturn nil, errors.New(" +
+				strconv.Quote(typeIdentity(named)+": the object has no "+method+" method") + ")\n\t}\n\n")
+		}
 	}
 
 	out.WriteString("\treturn " + adapter + "{value: value}, nil\n}\n\n")

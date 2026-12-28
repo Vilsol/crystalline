@@ -27,8 +27,15 @@ export declare namespace bindings {
   interface SampleData {
     readonly Label: string;
   }
+  interface SampleMethods {
+    One(): string;
+    Two(): number;
+  }
+  function EchoRGB(v: Array<string> | undefined): (Array<string> | undefined);
   function EchoSample(v: bindings.SampleData): Promise<bindings.SampleData>;
-  function SameSample(got: bindings.HasOne, want: sample.FnSample | undefined): Promise<boolean>;
+  function EchoSchedule(s: Record<string, Date> | undefined): (Record<string, Date> | undefined);
+  function ReadSample(got: bindings.HasOne): Promise<string>;
+  function SameSample(got: bindings.SampleMethods, want: sample.FnSample | undefined): Promise<boolean>;
 }
 export declare namespace generic {
   interface PairOfInt {

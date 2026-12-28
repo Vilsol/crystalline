@@ -40,7 +40,10 @@ export const initializeCrystalline = () => {
   }
 
   bindings = {
+    EchoRGB: wrap('bindings.EchoRGB', globalThis['go']['app']['bindings']['EchoRGB']),
     EchoSample: wrap('bindings.EchoSample', globalThis['go']['app']['bindings']['EchoSample']),
+    EchoSchedule: wrap('bindings.EchoSchedule', globalThis['go']['app']['bindings']['EchoSchedule']),
+    ReadSample: wrap('bindings.ReadSample', globalThis['go']['app']['bindings']['ReadSample']),
     SameSample: wrap('bindings.SameSample', globalThis['go']['app']['bindings']['SameSample'])
   };
   generic = {

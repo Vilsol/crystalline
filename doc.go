@@ -238,9 +238,10 @@
 // returned a promise, and it converts back. That makes the whole call a
 // promise, as a callback does.
 //
-// When the object is a live wrapper and the Go pointer behind it implements
-// the interface, Go receives that pointer. A type assertion then sees the
-// original concrete type. A released wrapper is refused.
+// A live wrapper from this module passes its original Go pointer back if it
+// implements the interface and all required methods are unchanged. A type
+// assertion then sees the concrete type. Overrides, proxies and wrappers from
+// another module use the JavaScript methods. A released local wrapper is refused.
 //
 // For plain data, declare a mapping on the interface itself. Its decoder
 // chooses the concrete type, for example by reading a Kind field:

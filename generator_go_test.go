@@ -188,9 +188,17 @@ func TestGeneratedBindingsWork(t *testing.T) {
 		"SuppliedSeen=a,b",
 		"SuppliedMissing=threw",
 		"InterfaceIdentity=true",
+		"InterfaceOverride=override",
+		"InterfaceInherited=inherited",
+		"InterfaceProxy=proxy",
+		"InterfaceBorrowed=borrowed",
+		"InterfaceSecondOverride=false",
+		"InterfaceRestored=true",
 		"ReleasedInterface=threw",
 		"DecoratedWrapper=9",
 		"MappedInterface=literal",
+		"MappedArray=red,green,blue",
+		"MappedDate=1",
 		"PairString=a",
 		"PairSwapped=b",
 		"PairNumber=2",
@@ -832,9 +840,31 @@ func main() {
 		out.push("SuppliedMissing=" + missingMethod);
 
 		// The same wrapper reaches Go through two different converters.
-		const sameSample = globalThis.go.app.bindings.SameSample;
+		const { SameSample: sameSample, ReadSample: readSample } = globalThis.go.app.bindings;
 		const wrapped = s.FooBar();
 		out.push("InterfaceIdentity=" + await sameSample(wrapped, wrapped));
+
+		// Go implements both methods, but an override belongs to JavaScript.
+		const { One, Two } = wrapped;
+		wrapped.One = async () => "override";
+		out.push("InterfaceOverride=" + await readSample(wrapped));
+		const other = s.FooBar();
+		other.FirstValue = "borrowed";
+		wrapped.One = other.One;
+		out.push("InterfaceBorrowed=" + await readSample(wrapped));
+		other.release();
+		wrapped.One = One;
+		wrapped.Two = () => 0;
+		out.push("InterfaceSecondOverride=" + await sameSample(wrapped, wrapped));
+		wrapped.Two = Two;
+		out.push("InterfaceRestored=" + await sameSample(wrapped, wrapped));
+
+		const inherited = Object.create(wrapped, { One: { value: () => "inherited" } });
+		const proxy = new Proxy(wrapped, {
+			get(target, name) { return name === "One" ? () => "proxy" : target[name]; },
+		});
+		out.push("InterfaceInherited=" + await readSample(inherited));
+		out.push("InterfaceProxy=" + await readSample(proxy));
 
 		// A wrapper can also carry methods supplied by JavaScript alone.
 		wrapped.Record = () => {};
@@ -852,6 +882,9 @@ func main() {
 		// An explicit mapping chooses the implementation for a plain object.
 		const echoed = await globalThis.go.app.bindings.EchoSample({ Label: "literal" });
 		out.push("MappedInterface=" + echoed.Label);
+		out.push("MappedArray=" + globalThis.go.app.bindings.EchoRGB(["red", "green", "blue"]).join(","));
+		const dates = globalThis.go.app.bindings.EchoSchedule({ start: new Date(0) });
+		out.push("MappedDate=" + dates.start.getTime());
 
 		// Distinct instantiations of one generic type, actually called.
 		out.push("PairString=" + g.Strings().First);
@@ -1405,7 +1438,8 @@ import { createRequire } from "node:module";
 createRequire(import.meta.url)("./wasm_exec.js");
 
 const loaded = await import("./crystalline.js");
-const { sample } = await loaded.boot(await readFile(new URL("./app.wasm", import.meta.url)));
+const wasm = await readFile(new URL("./app.wasm", import.meta.url));
+const { sample, bindings } = await loaded.boot(wasm);
 
 const out = [];
 
@@ -1448,6 +1482,24 @@ out.push("supplied=" + level + ":" + recorded.join(","));
 const ledger = sample.newLedger();
 out.push("acronym=" + ledger.id);
 out.push("renamed=" + ledger.memo);
+
+// Boot a second Go runtime in the same JS realm. Its first wrapper has the
+// same handle as the first runtime's, but the two are unrelated.
+const second = await loaded.boot(wasm);
+const peer = second.sample.fooBar();
+peer.firstValue = "peer";
+out.push("colliding=" + (wrapper.__crystallineHandle === peer.__crystallineHandle));
+out.push("local=" + await bindings.sameSample(wrapper, wrapper));
+out.push("foreign=" + await second.bindings.readSample(wrapper));
+out.push("foreignIdentity=" + await second.bindings.sameSample(wrapper, peer));
+
+const extra = sample.fooBar();
+extra.firstValue = "extra";
+out.push("unmatched=" + await second.bindings.readSample(extra).catch(e => e.message));
+peer.release();
+out.push("afterRelease=" + await second.bindings.readSample(wrapper).catch(e => e.message));
+wrapper.release();
+extra.release();
 
 console.log(out.join(" | "));
 
@@ -1543,6 +1595,12 @@ func TestCamelCaseNamesWorkAtRuntime(t *testing.T) {
 		"acronym=9007199254740993",
 		// And name= wins over the convention.
 		"renamed=exact",
+		"colliding=true",
+		"local=true",
+		"foreign=written",
+		"foreignIdentity=false",
+		"unmatched=extra",
+		"afterRelease=written",
 	} {
 		key, value, _ := strings.Cut(expected, "=")
 		testza.AssertEqual(t, value, reported[key], key+" was wrong in:\n"+string(output))
